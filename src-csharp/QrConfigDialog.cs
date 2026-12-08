@@ -9,7 +9,8 @@ namespace SiapPrintServer;
 
 /// <summary>
 /// Dialog penampil QR Code yang memuat seluruh konfigurasi jaringan &amp; printer SIAP Print
-/// untuk dipindai oleh perangkat mobile (SIAP NEO).
+/// untuk dipindai oleh perangkat mobile (SIAP NEO / Android Print Service).
+/// Menggunakan layout Dock &amp; TableLayoutPanel penuh agar aman di semua skala DPI Windows.
 /// </summary>
 public sealed class QrConfigDialog : Form
 {
@@ -27,16 +28,18 @@ public sealed class QrConfigDialog : Form
     {
         _payloadLoader = payloadLoader;
 
+        SuspendLayout();
+
         Text = "QR Code Pengaturan Jaringan — SIAP Print Tailscale";
-        Size = new Size(460, 620);
-        MinimumSize = new Size(440, 590);
+        Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = new Size(490, 610);
+        MinimumSize = new Size(460, 580);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
         BackColor = Color.FromArgb(241, 245, 249); // Slate-100
-        AutoScaleMode = AutoScaleMode.Dpi;
         if (appIcon != null) Icon = appIcon;
 
         // 1. Header Bar
@@ -44,16 +47,18 @@ public sealed class QrConfigDialog : Form
         {
             Dock = DockStyle.Top,
             Height = 64,
-            BackColor = Color.FromArgb(15, 23, 42) // Slate-900
+            BackColor = Color.FromArgb(15, 23, 42), // Slate-900
+            Padding = new Padding(18, 10, 18, 10)
         };
 
         var lblTitle = new Label
         {
             Text = "QR PENGATURAN MOBILE",
-            Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             ForeColor = Color.White,
-            Location = new Point(18, 11),
-            AutoSize = true
+            Dock = DockStyle.Top,
+            Height = 24,
+            TextAlign = ContentAlignment.MiddleLeft
         };
 
         var lblSubtitle = new Label
@@ -61,27 +66,36 @@ public sealed class QrConfigDialog : Form
             Text = "Pindai QR ini di HP untuk menyalin seluruh setting jaringan & printer",
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             ForeColor = Color.FromArgb(148, 163, 184),
-            Location = new Point(18, 35),
-            AutoSize = true
+            Dock = DockStyle.Top,
+            Height = 20,
+            TextAlign = ContentAlignment.MiddleLeft
         };
 
-        panelHeader.Controls.Add(lblTitle);
         panelHeader.Controls.Add(lblSubtitle);
+        panelHeader.Controls.Add(lblTitle);
 
-        // 2. Footer Actions
-        var panelFooter = new Panel
+        // 2. Footer Actions (TableLayoutPanel 4 kolom agar tidak pernah terpotong di DPI tinggi)
+        var panelFooter = new TableLayoutPanel
         {
             Dock = DockStyle.Bottom,
             Height = 56,
             BackColor = Color.White,
-            Padding = new Padding(16, 12, 16, 12)
+            Padding = new Padding(16, 11, 16, 11),
+            ColumnCount = 4,
+            RowCount = 1
         };
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        panelFooter.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         _btnCopyJson = new Button
         {
             Text = "Salin JSON Setting",
-            Location = new Point(16, 12),
-            Size = new Size(145, 32),
+            UseMnemonic = false,
+            Size = new Size(145, 34),
+            Margin = new Padding(0, 0, 8, 0),
             BackColor = Color.FromArgb(248, 250, 252),
             Enabled = false
         };
@@ -101,8 +115,9 @@ public sealed class QrConfigDialog : Form
         _btnRefresh = new Button
         {
             Text = "Segarkan QR",
-            Location = new Point(169, 12),
-            Size = new Size(110, 32),
+            UseMnemonic = false,
+            Size = new Size(110, 34),
+            Margin = new Padding(0, 0, 8, 0),
             BackColor = Color.FromArgb(248, 250, 252)
         };
         _btnRefresh.Click += async (s, e) => await LoadAndRenderQrAsync();
@@ -110,39 +125,47 @@ public sealed class QrConfigDialog : Form
         var btnClose = new Button
         {
             Text = "Tutup",
-            Size = new Size(92, 32),
-            Location = new Point(ClientSize.Width - 108, 12),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            UseMnemonic = false,
+            Size = new Size(92, 34),
+            Margin = new Padding(0),
             BackColor = Color.FromArgb(15, 23, 42),
             ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
         };
         btnClose.FlatAppearance.BorderSize = 0;
         btnClose.Click += (s, e) => Close();
 
-        panelFooter.Controls.AddRange(new Control[] { _btnCopyJson, _btnRefresh, btnClose });
+        panelFooter.Controls.Add(_btnCopyJson, 0, 0);
+        panelFooter.Controls.Add(_btnRefresh, 1, 0);
+        panelFooter.Controls.Add(new Panel { Dock = DockStyle.Fill }, 2, 0);
+        panelFooter.Controls.Add(btnClose, 3, 0);
 
-        // 3. Body Container
-        var panelBody = new Panel
+        // 3. Body Container (TableLayoutPanel 3 baris: Card QR, Card Summary, Status)
+        var bodyLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(16)
+            Padding = new Padding(16, 14, 16, 10),
+            ColumnCount = 1,
+            RowCount = 3
         };
+        bodyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        bodyLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Card QR (fleksibel & terpusat)
+        bodyLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Card Summary
+        bodyLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Status Label
 
         // Card QR Code
         var cardQr = new Panel
         {
-            Location = new Point(16, 14),
-            Size = new Size(ClientSize.Width - 32, 290),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            BackColor = Color.White
+            Dock = DockStyle.Fill,
+            BackColor = Color.White,
+            Padding = new Padding(14),
+            Margin = new Padding(0, 0, 0, 12)
         };
 
         _picQr = new SharpPictureBox
         {
-            Size = new Size(256, 256),
-            Location = new Point((cardQr.Width - 256) / 2, 17),
-            Anchor = AnchorStyles.Top,
+            Dock = DockStyle.Fill,
             SizeMode = PictureBoxSizeMode.Zoom,
             BackColor = Color.White
         };
@@ -151,10 +174,11 @@ public sealed class QrConfigDialog : Form
         // Card Ringkasan Setting
         var cardSummary = new Panel
         {
-            Location = new Point(16, 316),
-            Size = new Size(ClientSize.Width - 32, 132),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            BackColor = Color.White
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            BackColor = Color.White,
+            Padding = new Padding(14, 12, 14, 12),
+            Margin = new Padding(0, 0, 0, 10)
         };
 
         var lblSumHeader = new Label
@@ -162,42 +186,47 @@ public sealed class QrConfigDialog : Form
             Text = "PENGATURAN YANG DISALIN KE PERANGKAT MOBILE",
             Font = new Font("Segoe UI", 8F, FontStyle.Bold),
             ForeColor = Color.FromArgb(100, 116, 139),
-            Location = new Point(12, 10),
-            AutoSize = true
+            Dock = DockStyle.Top,
+            Height = 20
         };
 
         _lblSummary = new Label
         {
-            Location = new Point(12, 30),
-            Size = new Size(cardSummary.Width - 24, 94),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            MaximumSize = new Size(430, 0),
+            Padding = new Padding(0, 4, 0, 0),
             Font = new Font("Consolas", 8.5F, FontStyle.Regular),
             ForeColor = Color.FromArgb(30, 41, 59),
             Text = "Memuat konfigurasi jaringan..."
         };
 
-        cardSummary.Controls.Add(lblSumHeader);
         cardSummary.Controls.Add(_lblSummary);
+        cardSummary.Controls.Add(lblSumHeader);
 
         _lblStatus = new Label
         {
-            Location = new Point(16, 456),
-            Size = new Size(ClientSize.Width - 32, 22),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0),
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             ForeColor = Color.FromArgb(71, 85, 105),
             Text = "Menyiapkan QR Code..."
         };
 
-        panelBody.Controls.AddRange(new Control[] { cardQr, cardSummary, _lblStatus });
+        bodyLayout.Controls.Add(cardQr, 0, 0);
+        bodyLayout.Controls.Add(cardSummary, 0, 1);
+        bodyLayout.Controls.Add(_lblStatus, 0, 2);
 
-        Controls.Add(panelBody);
+        Controls.Add(bodyLayout);
         Controls.Add(panelFooter);
         Controls.Add(panelHeader);
 
         panelHeader.SendToBack();
         panelFooter.SendToBack();
-        panelBody.BringToFront();
+        bodyLayout.BringToFront();
+
+        ResumeLayout(false);
 
         Shown += async (s, e) => await LoadAndRenderQrAsync();
         FormClosed += (s, e) =>
@@ -239,13 +268,13 @@ public sealed class QrConfigDialog : Form
             string prnDisplay = string.IsNullOrWhiteSpace(payload.PrinterName) ? "(default server)" : payload.PrinterName;
 
             _lblSummary.Text =
-                $"PC / Host  : {payload.Hostname}  (Port {payload.Port}, Mode: {payload.Mode})\n" +
+                $"PC / Host  : {payload.Hostname} (Port {payload.Port}, {payload.Mode})\n" +
                 $"Funnel URL : {funnelDisplay}\n" +
                 $"Tailscale  : {tsDisplay}\n" +
                 $"IP Lokal   : {lanDisplay}\n" +
                 $"Printer    : {prnDisplay}";
 
-            _lblStatus.Text = $"✔ QR siap dipindai ({_currentJson.Length} byte, format siap-print-config v{payload.SchemaVersion}).";
+            _lblStatus.Text = $"✔ QR siap dipindai ({_currentJson.Length} byte, siap-print-config v{payload.SchemaVersion}).";
             _lblStatus.ForeColor = Color.FromArgb(5, 150, 105);
             _btnCopyJson.Enabled = true;
         }

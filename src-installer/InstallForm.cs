@@ -13,7 +13,10 @@ public class InstallForm : Form
 
     public InstallForm()
     {
-        Text = "SIAP Print Tailscale Setup — v2.2.0";
+        var v = typeof(InstallForm).Assembly.GetName().Version;
+        string verStr = v != null ? $"{v.Major}.{v.Minor}.{v.Build}" : "2.3.4";
+
+        Text = $"SIAP Print Tailscale Setup — v{verStr}";
         Size = new Size(540, 360);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -21,10 +24,10 @@ public class InstallForm : Form
         Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
         BackColor = Color.FromArgb(248, 250, 252); // Slate-50
 
-        InitializeComponents();
+        InitializeComponents(verStr);
     }
 
-    private void InitializeComponents()
+    private void InitializeComponents(string verStr)
     {
         // 1. Header Banner
         var headerPanel = new Panel
@@ -45,7 +48,7 @@ public class InstallForm : Form
 
         var lblSubtitle = new Label
         {
-            Text = "Versi 2.2.0 (Ultra-Low Memory Edition) — KPU BC Tanjung Priok",
+            Text = $"Versi {verStr} (Ultra-Low Memory Edition) — KPU BC Tanjung Priok",
             Font = new Font("Segoe UI", 9F, FontStyle.Regular),
             ForeColor = Color.FromArgb(148, 163, 184),
             Location = new Point(25, 48),

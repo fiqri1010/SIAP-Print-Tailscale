@@ -38,6 +38,7 @@ public class MainForm : Form
     private ToolStripStatusLabel _ramLabel = null!;
     private int _diagTickCount = 0;
     private bool _isLoadingConfig = false;
+    private bool _isRefreshingNetwork = false;
 
     private FileSystemWatcher? _logsWatcher;
     private DateTime _lastLogsFileWriteUtc = DateTime.MinValue;
@@ -98,7 +99,17 @@ public class MainForm : Form
 
         // Mulai Server HTTP (ambil alih dari Boot Service agar sesi GUI ONLINE penuh dengan akses printer user)
         var cfg = ConfigManager.LoadConfig();
-        _ = _server.StartAsync(cfg.Port, takeOverExternal: true);
+        _ = _server.StartAsync(cfg.Port, takeOverExternal: true).ContinueWith(_ =>
+        {
+            try
+            {
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    BeginInvoke(new Action(RefreshNetworkInfo));
+                }
+            }
+            catch { }
+        });
 
         if (startMinimized)
         {
@@ -113,6 +124,7 @@ public class MainForm : Form
             {
                 Hide();
             }
+            RefreshNetworkInfo();
             MemoryHelper.TrimWorkingSet();
             _ = CheckUpdateInBackgroundAsync();
         };
@@ -499,17 +511,19 @@ public class MainForm : Form
         };
 
         _gridLogs.Columns.Add("Time", "Waktu Cetak");
+        _gridLogs.Columns.Add("User", "User");
         _gridLogs.Columns.Add("Filename", "Dokumen");
         _gridLogs.Columns.Add("Pages", "Hal");
         _gridLogs.Columns.Add("Printer", "Printer");
         _gridLogs.Columns.Add("Status", "Status");
         _gridLogs.Columns.Add("Message", "Pesan");
 
-        _gridLogs.Columns["Time"].Width = 140;
-        _gridLogs.Columns["Filename"].Width = 170;
+        _gridLogs.Columns["Time"].Width = 135;
+        _gridLogs.Columns["User"].Width = 115;
+        _gridLogs.Columns["Filename"].Width = 160;
         _gridLogs.Columns["Pages"].Width = 45;
-        _gridLogs.Columns["Printer"].Width = 145;
-        _gridLogs.Columns["Status"].Width = 75;
+        _gridLogs.Columns["Printer"].Width = 135;
+        _gridLogs.Columns["Status"].Width = 70;
 
         cardLogs.Controls.Add(_gridLogs);
 
@@ -696,25 +710,39 @@ public class MainForm : Form
 
     private void RefreshNetworkInfo()
     {
-        _txtLanIp.Text = $"{TailscaleHelper.GetLocalIp()}:{_server.ActivePort}";
+        if (_isRefreshingNetwork) return;
+        _isRefreshingNetwork = true;
+
+        int port = _server.ActivePort > 0 ? _server.ActivePort : ConfigManager.LoadConfig().Port;
+        if (string.IsNullOrWhiteSpace(_txtLanIp.Text))
+        {
+            _txtLanIp.Text = $"{TailscaleHelper.GetLocalIp()}:{port}";
+        }
 
         Task.Run(() =>
         {
-            string? tsIp = TailscaleHelper.GetTailscaleIp();
-            var (funnelDomain, _) = TailscaleHelper.GetFunnelStatus();
-
             try
             {
+                string localIp = TailscaleHelper.GetLocalIp();
+                string? tsIp = TailscaleHelper.GetTailscaleIp();
+                var (funnelDomain, _) = TailscaleHelper.GetFunnelStatus();
+                int activePort = _server.ActivePort > 0 ? _server.ActivePort : port;
+
                 if (!IsDisposed && IsHandleCreated)
                 {
                     BeginInvoke(new Action(() =>
                     {
-                        _txtTailscaleIp.Text = tsIp != null ? $"{tsIp}:{_server.ActivePort}" : "(Tailscale tidak aktif)";
+                        _txtLanIp.Text = $"{localIp}:{activePort}";
+                        _txtTailscaleIp.Text = tsIp != null ? $"{tsIp}:{activePort}" : "(Tailscale tidak aktif)";
                         _txtFunnelUrl.Text = funnelDomain != null ? $"https://{funnelDomain}" : "(Funnel belum diaktifkan)";
                     }));
                 }
             }
             catch { }
+            finally
+            {
+                _isRefreshingNetwork = false;
+            }
         });
     }
 
@@ -926,6 +954,7 @@ public class MainForm : Form
         }
 
         row.Cells["Time"].Value = item.DisplayTime;
+        row.Cells["User"].Value = string.IsNullOrWhiteSpace(item.User) ? "-" : item.User;
         row.Cells["Filename"].Value = item.Filename;
         row.Cells["Pages"].Value = $"{item.Pages} hal";
         row.Cells["Printer"].Value = item.Printer;
@@ -957,6 +986,16 @@ public class MainForm : Form
             if (Visible && WindowState != FormWindowState.Minimized && _diagTickCount % 3 == 0)
             {
                 UpdateSelectedPrinterStatus();
+            }
+
+            // Segarkan otomatis IP LAN, Tailscale, dan Funnel jika belum terdeteksi saat boot/restart
+            bool networkIncomplete = string.IsNullOrWhiteSpace(_txtTailscaleIp.Text) ||
+                                     string.IsNullOrWhiteSpace(_txtFunnelUrl.Text) ||
+                                     _txtTailscaleIp.Text.StartsWith("(") ||
+                                     _txtFunnelUrl.Text.StartsWith("(");
+            if ((networkIncomplete && _diagTickCount % 2 == 0) || _diagTickCount % 10 == 0)
+            {
+                RefreshNetworkInfo();
             }
 
             DateTime currentLogWrite = ConfigManager.GetLogsLastWriteUtc();

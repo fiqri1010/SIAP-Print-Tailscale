@@ -1,6 +1,6 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -9,6 +9,7 @@ namespace SiapPrintServer;
 
 /// <summary>
 /// Dialog pembaruan aplikasi (in-app patch updater) dari GitHub Releases.
+/// Menggunakan layout Dock &amp; TableLayoutPanel penuh agar aman di semua skala DPI Windows.
 /// </summary>
 public sealed class UpdateDialog : Form
 {
@@ -30,24 +31,27 @@ public sealed class UpdateDialog : Form
         _onReadyToExit = onReadyToExit;
         _lastResult = initialResult;
 
+        SuspendLayout();
+
         Text = "Pembaruan Aplikasi — SIAP Print Tailscale";
-        Size = new Size(520, 480);
-        MinimumSize = new Size(480, 440);
+        Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+        AutoScaleMode = AutoScaleMode.Font;
+        ClientSize = new Size(560, 460);
+        MinimumSize = new Size(500, 420);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
-        Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
         BackColor = Color.FromArgb(241, 245, 249);
-        AutoScaleMode = AutoScaleMode.Dpi;
         if (appIcon != null) Icon = appIcon;
 
-        // 1. Header
+        // 1. Header Bar
         var panelHeader = new Panel
         {
             Dock = DockStyle.Top,
             Height = 64,
-            BackColor = Color.FromArgb(15, 23, 42)
+            BackColor = Color.FromArgb(15, 23, 42),
+            Padding = new Padding(18, 10, 18, 10)
         };
 
         var lblTitle = new Label
@@ -55,8 +59,9 @@ public sealed class UpdateDialog : Form
             Text = "PEMBARUAN APLIKASI (PATCH OTOMATIS)",
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             ForeColor = Color.White,
-            Location = new Point(18, 11),
-            AutoSize = true
+            Dock = DockStyle.Top,
+            Height = 24,
+            TextAlign = ContentAlignment.MiddleLeft
         };
 
         var lblSubtitle = new Label
@@ -64,27 +69,38 @@ public sealed class UpdateDialog : Form
             Text = $"Versi terpasang saat ini: v{AppUpdater.GetCurrentVersionString()}",
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             ForeColor = Color.FromArgb(148, 163, 184),
-            Location = new Point(18, 35),
-            AutoSize = true
+            Dock = DockStyle.Top,
+            Height = 20,
+            TextAlign = ContentAlignment.MiddleLeft
         };
 
-        panelHeader.Controls.AddRange(new Control[] { lblTitle, lblSubtitle });
+        panelHeader.Controls.Add(lblSubtitle);
+        panelHeader.Controls.Add(lblTitle);
 
-        // 2. Footer
-        var panelFooter = new Panel
+        // 2. Footer Actions (TableLayoutPanel 4 kolom agar tombol kanan tidak pernah terpotong)
+        var panelFooter = new TableLayoutPanel
         {
             Dock = DockStyle.Bottom,
             Height = 56,
-            BackColor = Color.White
+            BackColor = Color.White,
+            Padding = new Padding(16, 11, 16, 11),
+            ColumnCount = 4,
+            RowCount = 1
         };
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        panelFooter.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        panelFooter.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
         _btnInstall = new Button
         {
             Text = "Unduh & Pasang Patch",
-            Location = new Point(16, 12),
-            Size = new Size(185, 32),
-            BackColor = Color.FromArgb(16, 185, 129), // Emerald-500
-            ForeColor = Color.White,
+            UseMnemonic = false,
+            Size = new Size(175, 34),
+            Margin = new Padding(0, 0, 8, 0),
+            BackColor = Color.FromArgb(203, 213, 225),
+            ForeColor = Color.FromArgb(100, 116, 139),
             FlatStyle = FlatStyle.Flat,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Enabled = false,
@@ -96,48 +112,61 @@ public sealed class UpdateDialog : Form
         _btnCheckAgain = new Button
         {
             Text = "Cek Ulang",
-            Location = new Point(209, 12),
-            Size = new Size(98, 32),
-            BackColor = Color.FromArgb(248, 250, 252)
+            UseMnemonic = false,
+            Size = new Size(100, 34),
+            Margin = new Padding(0, 0, 8, 0),
+            BackColor = Color.FromArgb(248, 250, 252),
+            FlatStyle = FlatStyle.Standard
         };
         _btnCheckAgain.Click += async (s, e) => await CheckForUpdateAsync();
 
         _btnClose = new Button
         {
             Text = "Tutup",
-            Size = new Size(92, 32),
-            Location = new Point(ClientSize.Width - 108, 12),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            UseMnemonic = false,
+            Size = new Size(92, 34),
+            Margin = new Padding(0),
             BackColor = Color.FromArgb(15, 23, 42),
             ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand
         };
         _btnClose.FlatAppearance.BorderSize = 0;
         _btnClose.Click += (s, e) => Close();
 
-        panelFooter.Controls.AddRange(new Control[] { _btnInstall, _btnCheckAgain, _btnClose });
+        panelFooter.Controls.Add(_btnInstall, 0, 0);
+        panelFooter.Controls.Add(_btnCheckAgain, 1, 0);
+        panelFooter.Controls.Add(new Panel { Dock = DockStyle.Fill }, 2, 0);
+        panelFooter.Controls.Add(_btnClose, 3, 0);
 
-        // 3. Body
+        // 3. Body Container (100% Docked Card)
         var panelBody = new Panel
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(16)
         };
 
-        var cardInfo = new Panel
+        var cardLayout = new TableLayoutPanel
         {
-            Location = new Point(16, 14),
-            Size = new Size(ClientSize.Width - 32, 300),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            BackColor = Color.White
+            Dock = DockStyle.Fill,
+            BackColor = Color.White,
+            Padding = new Padding(16, 14, 16, 14),
+            ColumnCount = 1,
+            RowCount = 5
         };
+        cardLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Version Info
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Notes Header
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Notes TextBox
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Progress Bar
+        cardLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Status Label
 
         _lblVersionInfo = new Label
         {
-            Location = new Point(14, 14),
-            Size = new Size(cardInfo.Width - 28, 24),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 10),
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
             ForeColor = Color.FromArgb(15, 23, 42),
             Text = "Memeriksa pembaruan di GitHub Releases..."
         };
@@ -145,31 +174,33 @@ public sealed class UpdateDialog : Form
         var lblNotesHeader = new Label
         {
             Text = "CATATAN RILIS:",
-            Location = new Point(14, 44),
+            Dock = DockStyle.Fill,
             AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6),
             Font = new Font("Segoe UI", 8F, FontStyle.Bold),
             ForeColor = Color.FromArgb(100, 116, 139)
         };
 
         _txtNotes = new TextBox
         {
-            Location = new Point(14, 64),
-            Size = new Size(cardInfo.Width - 28, 178),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 10),
             Multiline = true,
             ReadOnly = true,
+            WordWrap = true,
             ScrollBars = ScrollBars.Vertical,
             BackColor = Color.FromArgb(248, 250, 252),
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            ForeColor = Color.FromArgb(30, 41, 59),
             Text = "Menghubungi GitHub..."
         };
 
         _progressBar = new ProgressBar
         {
-            Location = new Point(14, 252),
-            Size = new Size(cardInfo.Width - 28, 16),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            Height = 16,
+            Margin = new Padding(0, 0, 0, 8),
             Minimum = 0,
             Maximum = 100,
             Value = 0,
@@ -178,16 +209,21 @@ public sealed class UpdateDialog : Form
 
         _lblStatus = new Label
         {
-            Location = new Point(14, 272),
-            Size = new Size(cardInfo.Width - 28, 20),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0),
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             ForeColor = Color.FromArgb(71, 85, 105),
             Text = "Menyiapkan pemeriksaan..."
         };
 
-        cardInfo.Controls.AddRange(new Control[] { _lblVersionInfo, lblNotesHeader, _txtNotes, _progressBar, _lblStatus });
-        panelBody.Controls.Add(cardInfo);
+        cardLayout.Controls.Add(_lblVersionInfo, 0, 0);
+        cardLayout.Controls.Add(lblNotesHeader, 0, 1);
+        cardLayout.Controls.Add(_txtNotes, 0, 2);
+        cardLayout.Controls.Add(_progressBar, 0, 3);
+        cardLayout.Controls.Add(_lblStatus, 0, 4);
+
+        panelBody.Controls.Add(cardLayout);
 
         Controls.Add(panelBody);
         Controls.Add(panelFooter);
@@ -196,6 +232,8 @@ public sealed class UpdateDialog : Form
         panelHeader.SendToBack();
         panelFooter.SendToBack();
         panelBody.BringToFront();
+
+        ResumeLayout(false);
 
         Shown += async (s, e) =>
         {
@@ -218,10 +256,26 @@ public sealed class UpdateDialog : Form
         };
     }
 
+    private void SetInstallButtonState(bool enabled, string text, Color? activeColor = null)
+    {
+        _btnInstall.Text = text;
+        _btnInstall.Enabled = enabled;
+        if (enabled)
+        {
+            _btnInstall.BackColor = activeColor ?? Color.FromArgb(16, 185, 129);
+            _btnInstall.ForeColor = Color.White;
+        }
+        else
+        {
+            _btnInstall.BackColor = Color.FromArgb(203, 213, 225);
+            _btnInstall.ForeColor = Color.FromArgb(100, 116, 139);
+        }
+    }
+
     private async Task CheckForUpdateAsync()
     {
         _btnCheckAgain.Enabled = false;
-        _btnInstall.Enabled = false;
+        SetInstallButtonState(false, "Unduh & Pasang Patch");
         _progressBar.Visible = false;
         _lblVersionInfo.Text = "Memeriksa pembaruan di GitHub Releases...";
         _lblVersionInfo.ForeColor = Color.FromArgb(15, 23, 42);
@@ -245,15 +299,15 @@ public sealed class UpdateDialog : Form
             _txtNotes.Text = result.ErrorMessage;
             _lblStatus.Text = "Pastikan PC terhubung ke internet lalu klik Cek Ulang.";
             _lblStatus.ForeColor = Color.Crimson;
-            _btnInstall.Enabled = false;
+            SetInstallButtonState(false, "Unduh & Pasang Patch");
             return;
         }
 
         var rel = result.LatestRelease;
         string sizeMb = rel.AssetSize > 0 ? $"{rel.AssetSize / (1024.0 * 1024.0):F1} MB" : "ukuran tidak diketahui";
-        _txtNotes.Text = string.IsNullOrWhiteSpace(rel.ReleaseNotes)
-            ? "(Tidak ada catatan rilis)"
-            : rel.ReleaseNotes.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+        _txtNotes.Text = FormatReleaseNotes(rel.ReleaseNotes);
+        _txtNotes.SelectionStart = 0;
+        _txtNotes.SelectionLength = 0;
 
         if (result.HasUpdate)
         {
@@ -261,9 +315,7 @@ public sealed class UpdateDialog : Form
             _lblVersionInfo.ForeColor = Color.FromArgb(5, 150, 105);
             _lblStatus.Text = $"Siap unduh patch: {rel.AssetName} ({sizeMb})";
             _lblStatus.ForeColor = Color.FromArgb(71, 85, 105);
-            _btnInstall.Text = rel.IsInstallerAsset ? "Unduh & Jalankan Setup" : "Unduh & Pasang Patch";
-            _btnInstall.BackColor = Color.FromArgb(16, 185, 129);
-            _btnInstall.Enabled = true;
+            SetInstallButtonState(true, rel.IsInstallerAsset ? "Unduh & Jalankan Setup" : "Unduh & Pasang Patch");
         }
         else
         {
@@ -271,8 +323,31 @@ public sealed class UpdateDialog : Form
             _lblVersionInfo.ForeColor = Color.FromArgb(2, 132, 199);
             _lblStatus.Text = $"Rilis terbaru di GitHub: {rel.TagName}";
             _lblStatus.ForeColor = Color.FromArgb(71, 85, 105);
-            _btnInstall.Enabled = false;
+            SetInstallButtonState(false, "Sudah Terbaru");
         }
+    }
+
+    private static string FormatReleaseNotes(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "(Tidak ada catatan rilis)";
+
+        string text = raw.Replace("\r\n", "\n");
+        // Hapus karakter kontrol tak terlihat selain newline/tab
+        text = Regex.Replace(text, @"[\x00-\x08\x0B\x0C\x0E-\x1F]", "");
+        // Hapus garis pemisah markdown ---
+        text = Regex.Replace(text, @"^\s*---+\s*$", "", RegexOptions.Multiline);
+        // Ubah heading markdown (# / ## / ###) menjadi judul rapi
+        text = Regex.Replace(text, @"^#{1,3}\s*", "", RegexOptions.Multiline);
+        // Hapus prefix blockquote >
+        text = Regex.Replace(text, @"^>\s*", "", RegexOptions.Multiline);
+        // Hapus bold **...**, italic *...*, dan inline code `...`
+        text = text.Replace("**", "").Replace("`", "");
+        // Ubah bullet "- " menjadi "• "
+        text = Regex.Replace(text, @"^\s*-\s+", "• ", RegexOptions.Multiline);
+        // Rapikan baris kosong berlebih
+        text = Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
+
+        return text.Replace("\n", Environment.NewLine);
     }
 
     private async Task HandleInstallOrCancelAsync()
@@ -290,8 +365,7 @@ public sealed class UpdateDialog : Form
         _downloadCts = new CancellationTokenSource();
         _btnCheckAgain.Enabled = false;
         _btnClose.Enabled = false;
-        _btnInstall.Text = "Batalkan Unduhan";
-        _btnInstall.BackColor = Color.Crimson;
+        SetInstallButtonState(true, "Batalkan Unduhan", Color.Crimson);
         _progressBar.Value = 0;
         _progressBar.Visible = true;
         _lblStatus.Text = $"Mengunduh {rel.AssetName}...";
@@ -358,9 +432,8 @@ public sealed class UpdateDialog : Form
             {
                 _btnCheckAgain.Enabled = true;
                 _btnClose.Enabled = true;
-                _btnInstall.Text = "Unduh & Pasang Patch";
-                _btnInstall.BackColor = Color.FromArgb(16, 185, 129);
-                _btnInstall.Enabled = _lastResult?.HasUpdate == true;
+                bool hasUpd = _lastResult?.HasUpdate == true;
+                SetInstallButtonState(hasUpd, hasUpd ? "Unduh & Pasang Patch" : "Sudah Terbaru");
             }
         }
     }

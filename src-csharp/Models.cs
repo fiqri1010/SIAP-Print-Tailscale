@@ -42,6 +42,9 @@ public class PrintLogItem
     [JsonPropertyName("filename")]
     public string Filename { get; set; } = "";
 
+    [JsonPropertyName("user")]
+    public string User { get; set; } = "";
+
     [JsonPropertyName("printer")]
     public string Printer { get; set; } = "";
 
@@ -163,6 +166,10 @@ public class PrintRequestDto
     /// <summary>Abaikan pre-check status offline Windows Spooler bila pengguna memilih Tetap Coba Cetak. (v2.3.2)</summary>
     [JsonPropertyName("forcePrint")]
     public bool ForcePrint { get; set; } = false;
+
+    /// <summary>Nama pegawai / user yang mencetak dokumen (mis. dari SIAP NEO). (v2.3.5)</summary>
+    [JsonPropertyName("printedBy")]
+    public string? PrintedBy { get; set; }
 }
 
 public class MarginsMmDto
@@ -214,6 +221,9 @@ public class PrintJobStatusDto
 
     [JsonPropertyName("filename")]
     public string Filename { get; set; } = "";
+
+    [JsonPropertyName("user")]
+    public string User { get; set; } = "";
 
     [JsonPropertyName("printer")]
     public string Printer { get; set; } = "";

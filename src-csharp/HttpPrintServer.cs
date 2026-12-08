@@ -269,7 +269,7 @@ public class HttpPrintServer
                             SelectedPrinter = cfg.SelectedPrinter,
                             UptimeSeconds = _uptime.ElapsedMilliseconds / 1000,
                             Version = typeof(HttpPrintServer).Assembly.GetName().Version?.ToString(3) ?? "2.3.2",
-                            Features = new[] { "paperSize", "margins", "pages", "printerStatus", "jobTracking", "forcePrint" }
+                            Features = new[] { "paperSize", "margins", "pages", "printerStatus", "jobTracking", "forcePrint", "printedBy" }
                         };
 
                         string json = JsonSerializer.Serialize(info);
@@ -491,6 +491,15 @@ public class HttpPrintServer
                         if (root.TryGetProperty("forcePrint", out var fpProp) && (fpProp.ValueKind == JsonValueKind.True || fpProp.ValueKind == JsonValueKind.False))
                             req.ForcePrint = fpProp.GetBoolean();
 
+                        if (root.TryGetProperty("printedBy", out var pbProp) && pbProp.ValueKind == JsonValueKind.String)
+                            req.PrintedBy = pbProp.GetString();
+                        else if (root.TryGetProperty("user", out var uProp) && uProp.ValueKind == JsonValueKind.String)
+                            req.PrintedBy = uProp.GetString();
+                        else if (root.TryGetProperty("userName", out var unProp) && unProp.ValueKind == JsonValueKind.String)
+                            req.PrintedBy = unProp.GetString();
+                        else if (root.TryGetProperty("username", out var un2Prop) && un2Prop.ValueKind == JsonValueKind.String)
+                            req.PrintedBy = un2Prop.GetString();
+
                         if (root.TryGetProperty("pdfBase64", out var b64Prop) && b64Prop.ValueKind == JsonValueKind.String)
                         {
                             // Konversi langsung dari UTF-8 buffer JSON tanpa intermediate C# UTF-16 string!
@@ -538,6 +547,7 @@ public class HttpPrintServer
                         Id = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                         JobId = jobId,
                         Filename = docTitle,
+                        User = (req.PrintedBy ?? "").Trim(),
                         Printer = finalPrinter,
                         Pages = pagesPrinted,
                         Status = success ? "SUKSES" : "GAGAL",
