@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Script Otomatis Rilis GitHub untuk SIAP-Print-Tailscale (100% C# .NET)
 # ==============================================================================
 $ErrorActionPreference = "Stop"
@@ -37,7 +37,7 @@ else {
 
 # 3. Dapatkan Versi dari Project C# .NET
 $csprojPath = Join-Path $repoDir "src-csharp\SIAP-Print-Tailscale.csproj"
-$version = "2.3.5"
+$version = "2.3.6"
 if (Test-Path $csprojPath) {
     [xml]$xml = Get-Content $csprojPath
     $verNode = $xml.SelectSingleNode("//Version")

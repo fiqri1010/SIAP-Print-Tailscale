@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Text.Json;
@@ -141,17 +142,18 @@ public sealed class QrConfigDialog : Form
         panelFooter.Controls.Add(new Panel { Dock = DockStyle.Fill }, 2, 0);
         panelFooter.Controls.Add(btnClose, 3, 0);
 
-        // 3. Body Container (TableLayoutPanel 3 baris: Card QR, Card Summary, Status)
+        // 3. Body Container (TableLayoutPanel 4 baris: Card QR, Card Summary, Link APK, Status)
         var bodyLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(16, 14, 16, 10),
             ColumnCount = 1,
-            RowCount = 3
+            RowCount = 4
         };
         bodyLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        bodyLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Card QR (fleksibel & terpusat)
+        bodyLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F)); // Card QR
         bodyLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Card Summary
+        bodyLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Link Unduh APK Roux
         bodyLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // Status Label
 
         // Card QR Code
@@ -204,6 +206,29 @@ public sealed class QrConfigDialog : Form
         cardSummary.Controls.Add(_lblSummary);
         cardSummary.Controls.Add(lblSumHeader);
 
+        var lnkApk = new LinkLabel
+        {
+            Text = "Unduh APK Android: Roux Print Service (GitHub Releases)",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            LinkColor = Color.FromArgb(155, 35, 53),
+            ActiveLinkColor = Color.FromArgb(122, 26, 41)
+        };
+        lnkApk.LinkClicked += (s, e) =>
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "https://github.com/fiqri1010/SIAP-Print-Android/releases/latest",
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+        };
+
         _lblStatus = new Label
         {
             Dock = DockStyle.Fill,
@@ -216,7 +241,8 @@ public sealed class QrConfigDialog : Form
 
         bodyLayout.Controls.Add(cardQr, 0, 0);
         bodyLayout.Controls.Add(cardSummary, 0, 1);
-        bodyLayout.Controls.Add(_lblStatus, 0, 2);
+        bodyLayout.Controls.Add(lnkApk, 0, 2);
+        bodyLayout.Controls.Add(_lblStatus, 0, 3);
 
         Controls.Add(bodyLayout);
         Controls.Add(panelFooter);

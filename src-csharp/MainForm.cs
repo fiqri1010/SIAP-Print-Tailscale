@@ -69,6 +69,7 @@ public class MainForm : Form
         _trayMenu = new ContextMenuStrip();
         _trayMenu.Items.Add("Buka Dashboard", null, (s, e) => ShowAndRestore());
         _trayMenu.Items.Add("QR Setting Mobile", null, (s, e) => { ShowAndRestore(); ShowMobileQrDialog(); });
+        _trayMenu.Items.Add("Unduh APK Android (Roux Print)", null, (s, e) => OpenAndroidApkDownload());
         _trayMenu.Items.Add("Periksa Pembaruan...", null, (s, e) => { ShowAndRestore(); ShowUpdateDialog(); });
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("Salin IP Tailscale", null, (s, e) => CopyToClipboard(_txtTailscaleIp.Text));
@@ -248,7 +249,7 @@ public class MainForm : Form
             }
         };
 
-        var btnFirewall = new Button { Text = "Periksa Firewall Windows", Location = new Point(295, 29), Width = 185, Height = 28 };
+        var btnFirewall = new Button { Text = "Cek Firewall", Location = new Point(295, 29), Width = 115, Height = 28 };
         btnFirewall.Click += (s, e) =>
         {
             if (int.TryParse(_txtPort.Text.Trim(), out int port))
@@ -267,9 +268,26 @@ public class MainForm : Form
             }
         };
 
+        var btnDownloadApk = new Button
+        {
+            Text = "Unduh APK Roux",
+            UseMnemonic = false,
+            Location = new Point(cardNetwork.ClientSize.Width - 318, 29),
+            Size = new Size(135, 28),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            BackColor = Color.FromArgb(155, 35, 53), // Modest Roux Crimson
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnDownloadApk.FlatAppearance.BorderSize = 0;
+        btnDownloadApk.Click += (s, e) => OpenAndroidApkDownload();
+
         var btnQrMobile = new Button
         {
             Text = "QR Setting Mobile",
+            UseMnemonic = false,
             Location = new Point(cardNetwork.ClientSize.Width - 175, 29),
             Size = new Size(165, 28),
             Anchor = AnchorStyles.Top | AnchorStyles.Right,
@@ -316,7 +334,7 @@ public class MainForm : Form
         var btnCopyFunnel = CreateCopyButton(cardNetwork.ClientSize.Width - 65, 139, _txtFunnelUrl, AnchorStyles.Top | AnchorStyles.Right);
 
         cardNetwork.Controls.AddRange(new Control[] {
-            lblPort, _txtPort, _btnRestartServer, btnFirewall, btnQrMobile,
+            lblPort, _txtPort, _btnRestartServer, btnFirewall, btnDownloadApk, btnQrMobile,
             lblLan, _txtLanIp, btnCopyLan,
             lblTs, _txtTailscaleIp, btnCopyTs,
             lblFunnel, _txtFunnelUrl, btnCopyFunnel
@@ -591,6 +609,24 @@ public class MainForm : Form
     {
         using var dialog = new QrConfigDialog(BuildMobileQrPayloadAsync, Icon);
         dialog.ShowDialog(this);
+    }
+
+    private void OpenAndroidApkDownload()
+    {
+        const string apkReleaseUrl = "https://github.com/fiqri1010/SIAP-Print-Android/releases/latest";
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = apkReleaseUrl,
+                UseShellExecute = true
+            });
+            _statusLabel.Text = "Membuka halaman unduhan APK Roux Print Service di browser...";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Gagal membuka browser:\n{ex.Message}\n\nLink: {apkReleaseUrl}", "Unduh APK Roux", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void ShowUpdateDialog()
