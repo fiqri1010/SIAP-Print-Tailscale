@@ -274,3 +274,37 @@ public class ServerInfoResponseDto
     [JsonPropertyName("features")]
     public string[] Features { get; set; } = Array.Empty<string>();
 }
+
+/// <summary>
+/// Payload konfigurasi jaringan &amp; printer yang disandikan ke dalam QR Code
+/// agar perangkat mobile (SIAP NEO) dapat menyalin seluruh pengaturan koneksi dalam sekali pindai.
+/// </summary>
+public class MobileQrConfigPayload
+{
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "siap-print-config";
+
+    [JsonPropertyName("v")]
+    public int SchemaVersion { get; set; } = 1;
+
+    [JsonPropertyName("mode")]
+    public string Mode { get; set; } = "AUTO";
+
+    [JsonPropertyName("funnelUrl")]
+    public string FunnelUrl { get; set; } = "";
+
+    [JsonPropertyName("tailscaleIp")]
+    public string TailscaleIp { get; set; } = "";
+
+    [JsonPropertyName("lanIp")]
+    public string LanIp { get; set; } = "";
+
+    [JsonPropertyName("port")]
+    public int Port { get; set; } = 1234;
+
+    [JsonPropertyName("printerName")]
+    public string PrinterName { get; set; } = "";
+
+    [JsonPropertyName("hostname")]
+    public string Hostname { get; set; } = Environment.MachineName;
+}

@@ -37,7 +37,7 @@ else {
 
 # 3. Dapatkan Versi dari Project C# .NET
 $csprojPath = Join-Path $repoDir "src-csharp\SIAP-Print-Tailscale.csproj"
-$version = "2.3.1"
+$version = "2.3.4"
 if (Test-Path $csprojPath) {
     [xml]$xml = Get-Content $csprojPath
     $verNode = $xml.SelectSingleNode("//Version")
@@ -62,27 +62,18 @@ $releaseNotes = @"
 
 ## 🚀 Ringkasan Fitur & Pembaruan Rilis $tag
 
-### 1. 🔄 Sinkronisasi Riwayat Cetakan Real-Time (Live GUI Sync)
-- Menambahkan **FileSystemWatcher** dan validasi timestamp berkala pada tabel riwayat cetak di aplikasi GUI.
-- Setiap kali ada dokumen baru dicetak dari SIAP NEO, baris riwayat langsung muncul seketika di posisi paling atas tabel, baik saat server berjalan di jendela GUI maupun di latar belakang (Boot Service).
-- Batas maksimal 100 entri riwayat (*sliding window*) diterapkan secara konsisten tanpa kebocoran memori.
+### 1. 📱 QR Code Pengaturan Jaringan Mobile (1x Scan)
+- Menambahkan tombol **QR Setting Mobile** di kartu **Koneksi & Jaringan (SIAP NEO)** serta menu System Tray.
+- Menghasilkan QR Code standar **ISO/IEC 18004** (zero-dependency) yang menyandikan seluruh konfigurasi jaringan & printer (`funnelUrl`, `tailscaleIp`, `lanIp`, `port`, `printerName`, `hostname`, `mode`) dalam format JSON `siap-print-config` v1.
+- Dilengkapi tombol **Salin JSON Setting** dan **Segarkan QR** untuk memudahkan penyalinan ke perangkat mobile SIAP NEO maupun Android Print Service.
 
-### 2. 🛡️ Perlindungan Riwayat & Named Mutex Lintas-Proses
-- Menggantikan lock in-process dengan **Windows Named Mutex** (``Global\SIAP_Print_Tailscale_Logs_Mutex``) dengan penanganan aman terhadap *abandoned mutex*.
-- Mencegah *sharing violation IOException* saat proses background dan proses GUI mengakses file log secara bersamaan.
-- Mekanisme **Atomic Write** menggunakan berkas sementara (``.tmp``) dan ``File.Move`` menjamin data log tidak akan pernah terhapus atau kosong saat tabel penuh.
+### 2. ⬇️ Pembaruan Aplikasi Otomatis via Patch (In-App Auto-Updater)
+- Menambahkan tombol **Cek Update** di header kanan atas dan menu System Tray (**Periksa Pembaruan...**).
+- Memeriksa rilis terbaru secara otomatis di latar belakang dari GitHub Releases dan menyorot tombol bila versi baru tersedia.
+- Mengunduh patch executable langsung di dalam aplikasi (dengan progress bar & validasi berkas PE), menimpa executable lama secara aman, lalu menyalakan ulang aplikasi secara otomatis.
 
-### 3. 🔒 Isolasi Port Eksklusif (Exclusive Address Use)
-- Menghapus opsi ``SO_REUSEADDR`` yang sebelumnya memicu pembajakan port 1234 di Windows.
-- Jika server Boot Service telah berjalan di latar belakang, aplikasi GUI otomatis mendeteksinya sebagai **Boot Service Viewer** (status: ``● BOOT SERVICE``) tanpa bentrok socket.
-
-### 4. ⚡ Installer Administrator & Graceful Shutdown
-- Installer resmi Windows kini beroperasi dengan hak administrator penuh (``requireAdministrator``).
-- Mampu mematikan service dan task lama di seluruh sesi Windows (termasuk Session 0) secara bersih sebelum mengekstrak berkas baru.
-- Penutupan anggun (*graceful shutdown*) didukung via HTTP ``POST /shutdown``.
-
-### 5. 🔍 Deteksi Status Printer Real-Time & Job Tracking
-- Tetap menyertakan fitur v2.3.0: status printer fisik real-time (idle, aktif, offline, error) via Win32 Spooler API dan endpoint ``GET /printer-status`` serta ``GET /job-status``.
+### 3. 🛡️ Stabilitas & Perbaikan Sebelumnya
+- Mempertahankan seluruh peningkatan v2.3.x: sinkronisasi riwayat cetak real-time, Named Mutex lintas-proses, isolasi port 1234 eksklusif, dan deteksi status printer real-time.
 
 ---
 

@@ -18,6 +18,8 @@ public class MainForm : Form
 
     // Controls
     private Label _lblStatusBadge = null!;
+    private Button _btnCheckUpdate = null!;
+    private UpdateCheckResult? _cachedUpdateCheck;
     private TextBox _txtPort = null!;
     private Button _btnRestartServer = null!;
     private TextBox _txtLanIp = null!;
@@ -65,6 +67,8 @@ public class MainForm : Form
         // Setup System Tray
         _trayMenu = new ContextMenuStrip();
         _trayMenu.Items.Add("Buka Dashboard", null, (s, e) => ShowAndRestore());
+        _trayMenu.Items.Add("QR Setting Mobile", null, (s, e) => { ShowAndRestore(); ShowMobileQrDialog(); });
+        _trayMenu.Items.Add("Periksa Pembaruan...", null, (s, e) => { ShowAndRestore(); ShowUpdateDialog(); });
         _trayMenu.Items.Add(new ToolStripSeparator());
         _trayMenu.Items.Add("Salin IP Tailscale", null, (s, e) => CopyToClipboard(_txtTailscaleIp.Text));
         _trayMenu.Items.Add("Salin URL Funnel", null, (s, e) => CopyToClipboard(_txtFunnelUrl.Text));
@@ -110,6 +114,7 @@ public class MainForm : Form
                 Hide();
             }
             MemoryHelper.TrimWorkingSet();
+            _ = CheckUpdateInBackgroundAsync();
         };
 
         Resize += (s, e) =>
@@ -143,12 +148,28 @@ public class MainForm : Form
 
         var lblSubtitle = new Label
         {
-            Text = "Native Windows C#/.NET 8 Print Server & Headless PDF Engine",
+            Text = $"v{AppUpdater.GetCurrentVersionString()} • Native Windows C#/.NET 8 Print Server & Headless PDF Engine",
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             ForeColor = Color.FromArgb(148, 163, 184),
             Location = new Point(21, 38),
             AutoSize = true
         };
+
+        _btnCheckUpdate = new Button
+        {
+            Text = "Cek Update",
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            ForeColor = Color.White,
+            BackColor = Color.FromArgb(30, 41, 59), // Slate-800
+            FlatStyle = FlatStyle.Flat,
+            Size = new Size(124, 32),
+            Location = new Point(ClientSize.Width - 290, 18),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Cursor = Cursors.Hand
+        };
+        _btnCheckUpdate.FlatAppearance.BorderColor = Color.FromArgb(71, 85, 105);
+        _btnCheckUpdate.FlatAppearance.BorderSize = 1;
+        _btnCheckUpdate.Click += (s, e) => ShowUpdateDialog();
 
         _lblStatusBadge = new Label
         {
@@ -164,6 +185,7 @@ public class MainForm : Form
 
         panelHeader.Controls.Add(lblTitle);
         panelHeader.Controls.Add(lblSubtitle);
+        panelHeader.Controls.Add(_btnCheckUpdate);
         panelHeader.Controls.Add(_lblStatusBadge);
 
         // 2. Status Bar Bawah (Dock = Bottom)
@@ -233,6 +255,21 @@ public class MainForm : Form
             }
         };
 
+        var btnQrMobile = new Button
+        {
+            Text = "QR Setting Mobile",
+            Location = new Point(cardNetwork.ClientSize.Width - 175, 29),
+            Size = new Size(165, 28),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            BackColor = Color.FromArgb(15, 118, 110), // Teal-700
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnQrMobile.FlatAppearance.BorderSize = 0;
+        btnQrMobile.Click += (s, e) => ShowMobileQrDialog();
+
         // Row 2: LAN IP
         var lblLan = new Label { Text = "IP Lokal / LAN:", Location = new Point(15, 71), Width = 110, AutoSize = false };
         _txtLanIp = new TextBox { 
@@ -267,7 +304,7 @@ public class MainForm : Form
         var btnCopyFunnel = CreateCopyButton(cardNetwork.ClientSize.Width - 65, 139, _txtFunnelUrl, AnchorStyles.Top | AnchorStyles.Right);
 
         cardNetwork.Controls.AddRange(new Control[] {
-            lblPort, _txtPort, _btnRestartServer, btnFirewall,
+            lblPort, _txtPort, _btnRestartServer, btnFirewall, btnQrMobile,
             lblLan, _txtLanIp, btnCopyLan,
             lblTs, _txtTailscaleIp, btnCopyTs,
             lblFunnel, _txtFunnelUrl, btnCopyFunnel
@@ -534,6 +571,74 @@ public class MainForm : Form
             Clipboard.SetText(text);
             _statusLabel.Text = $"Tersalin ke clipboard: {text}";
         }
+    }
+
+    private void ShowMobileQrDialog()
+    {
+        using var dialog = new QrConfigDialog(BuildMobileQrPayloadAsync, Icon);
+        dialog.ShowDialog(this);
+    }
+
+    private void ShowUpdateDialog()
+    {
+        using var dialog = new UpdateDialog(ExitApplication, _cachedUpdateCheck, Icon);
+        dialog.ShowDialog(this);
+    }
+
+    private async Task CheckUpdateInBackgroundAsync()
+    {
+        try
+        {
+            var result = await AppUpdater.CheckForUpdateAsync();
+            if (IsDisposed || !IsHandleCreated) return;
+
+            if (result.Success)
+            {
+                _cachedUpdateCheck = result;
+                if (result.HasUpdate && result.LatestRelease != null)
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        _btnCheckUpdate.Text = $"Update {result.LatestRelease.TagName}";
+                        _btnCheckUpdate.BackColor = Color.FromArgb(217, 119, 6); // Amber-600
+                        _btnCheckUpdate.FlatAppearance.BorderColor = Color.FromArgb(245, 158, 11);
+                        _statusLabel.Text = $"Pembaruan tersedia: {result.LatestRelease.TagName}. Klik tombol Update di kanan atas untuk memasang patch.";
+                    }));
+                }
+            }
+        }
+        catch { }
+    }
+
+    private Task<MobileQrConfigPayload> BuildMobileQrPayloadAsync()
+    {
+        string selectedPrinterUi = _cmbPrinters?.SelectedItem?.ToString()?.Trim() ?? "";
+        int activePort = _server.ActivePort > 0 ? _server.ActivePort : ConfigManager.LoadConfig().Port;
+
+        return Task.Run(() =>
+        {
+            var cfg = ConfigManager.LoadConfig();
+            string localIp = TailscaleHelper.GetLocalIp();
+            string? tsIp = TailscaleHelper.GetTailscaleIp();
+            var (funnelDomain, _) = TailscaleHelper.GetFunnelStatus();
+
+            string printerName = !string.IsNullOrWhiteSpace(selectedPrinterUi)
+                ? selectedPrinterUi
+                : cfg.SelectedPrinter;
+
+            return new MobileQrConfigPayload
+            {
+                Type = "siap-print-config",
+                SchemaVersion = 1,
+                Mode = "AUTO",
+                FunnelUrl = !string.IsNullOrWhiteSpace(funnelDomain) ? $"https://{funnelDomain}" : "",
+                TailscaleIp = !string.IsNullOrWhiteSpace(tsIp) ? tsIp : "",
+                LanIp = !string.IsNullOrWhiteSpace(localIp) ? localIp : "",
+                Port = activePort > 0 ? activePort : cfg.Port,
+                PrinterName = printerName ?? "",
+                Hostname = Environment.MachineName
+            };
+        });
     }
 
     private void LoadConfigAndData()
